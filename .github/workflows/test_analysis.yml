@@ -1,0 +1,85 @@
+name: Test AI Analysis and WeChat Push
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests openai
+
+      - name: Test AI analysis and WeChat push
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from paper_tracker import summarize_papers_with_llm, push_to_wechat
+
+          papers = [
+              {
+                  "paperId": "test_001",
+                  "title": "Artificial Intelligence and Corporate Innovation",
+                  "abstract": (
+                      "This simulated study examines the relationship "
+                      "between artificial intelligence adoption and "
+                      "corporate innovation. Using simulated panel data "
+                      "and firm fixed effects regressions, it suggests "
+                      "that AI adoption improves innovation performance "
+                      "by enhancing information processing efficiency. "
+                      "This relationship is stronger in firms with "
+                      "greater human capital."
+                  ),
+                  "authors": [{"name": "Test Author"}],
+                  "venue": "Simulated Management Journal",
+                  "publicationDate": "2026-12-01",
+                  "year": 2026,
+                  "externalIds": {},
+                  "url": "https://example.com",
+                  "tldrText": ""
+              }
+          ]
+
+          print("开始测试DeepSeek文献分析功能...")
+
+          report = summarize_papers_with_llm(papers)
+
+          if not report or not report.strip():
+              raise RuntimeError("模型未返回有效报告")
+
+          report = "# 模拟文献测试报告（非真实论文）\n\n" + report
+
+          print(report)
+          Path("baseline_report.md").write_text(
+              report, encoding="utf-8"
+          )
+
+          print("DeepSeek分析成功，开始调用微信推送...")
+
+          push_to_wechat(report)
+
+          print("已调用推送函数，请在微信确认是否收到报告。")
+          PY
+
+      - name: Save baseline report
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-report
+          path: baseline_report.md
