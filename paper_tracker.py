@@ -199,11 +199,11 @@ TLDR: {tldr_text or "无"}
 摘要原文: {abstract_text}
 """
 
-            response = client.chat.completions.create(
-                model="deepseek-flash",
-                messages=[{"role": "user", "content": prompt}],
-                extra_body={"thinking": {"type": "disabled"}},
-            )
+        response = client.chat.completions.create(
+            model="deepseek-flash",
+            messages=[{"role": "user", "content": prompt}],
+            extra_body={"thinking": {"type": "disabled"}},
+        )
 
         summary = response.choices[0].message.content
         report_content += (
