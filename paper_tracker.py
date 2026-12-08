@@ -1,6 +1,7 @@
 import os
 import requests
 from openai import OpenAI
+from paper_fetcher import get_paper_recommendations as fetch_papers
 
 # --- 配置区 (这些将配置在 GitHub Secrets 中) ---
 S2_API_KEY = os.getenv("S2_API_KEY")
@@ -236,7 +237,7 @@ def push_to_wechat(content):
 
 if __name__ == "__main__":
     print("正在寻找最新推荐...")
-    new_papers = get_paper_recommendations()
+    new_papers = fetch_papers()
     if new_papers:
         print(f"找到 {len(new_papers)} 篇最新论文，正在使用 LLM 总结...")
         report = summarize_papers_with_llm(new_papers)
