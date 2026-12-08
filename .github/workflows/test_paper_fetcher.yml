@@ -1,0 +1,21 @@
+name: Test OpenAlex literature retrieval
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-fetcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install requests
+      - name: Offline self-test
+        run: python paper_fetcher.py --self-test
+      - name: Live OpenAlex test
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: python paper_fetcher.py --require-results
