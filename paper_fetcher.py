@@ -102,7 +102,15 @@ def resolve_sources(client, whitelist):
     """Resolve only exact normalized journal names; report missing/ambiguous names."""
     sources = {}
     unresolved = []
+    # Verified OpenAlex source ID for this journal; avoids ambiguous name search.
+    source_overrides = {
+        normalize('Manufacturing & Service Operations Management'): 'S81410195',
+    }
     for journal in whitelist:
+        known_id = source_overrides.get(normalize(journal))
+        if known_id:
+            sources[known_id] = journal
+            continue
         data = client.get('/sources', {'search': journal, 'filter': 'type:journal',
                                      'select': 'id,display_name', 'per_page': 50})
         matches = {short_id(s.get('id')) for s in data.get('results', [])
@@ -246,6 +254,9 @@ def self_test():
                                     {'id':'https://openalex.org/S9','display_name':'Accounting Review and Finance'}]}
             assert path == '/works' and 'primary_location.source.id:S1' in params['filter']
             return {'results': [raw[0], raw[1], raw[2]]}
+    assert resolve_sources(FakeClient(), ['Manufacturing & Service Operations Management']) == {
+        'S81410195': 'Manufacturing & Service Operations Management'
+    }
     with TemporaryDirectory() as tmp:
         path = Path(tmp)
         (path / 'journal_whitelist.txt').write_text('The Accounting Review\n', encoding='utf-8')
