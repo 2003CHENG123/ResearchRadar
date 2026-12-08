@@ -285,10 +285,53 @@ def update_history(papers):
 
 
 def push_to_wechat(content):
-    """通过 Server 酱 推送到微信"""
-    url = f"https://sctapi.ftqq.com/{SERVERCHAN_KEY}.send"
-    data = {"title": "📚 你的每日文献追踪晨报到了！", "desp": content}
-    requests.post(url, data=data)
+    """将同一份科研文献报告推送给三位成员"""
+
+    recipients = {
+        "成员A": os.getenv("SERVERCHAN_KEY_A"),
+        "成员B": os.getenv("SERVERCHAN_KEY"),
+        "成员C": os.getenv("SERVERCHAN_KEY_C"),
+    }
+
+    missing = [
+        name for name, key in recipients.items() if not key
+    ]
+
+    if missing:
+        raise RuntimeError("缺少推送密钥：" + "、".join(missing))
+
+    data = {
+        "title": "📚 ResearchRadar｜科研文献日报",
+        "desp": content
+    }
+
+    failed = []
+
+    for name, key in recipients.items():
+        try:
+            url = f"https://sctapi.ftqq.com/{key}.send"
+
+            response = requests.post(
+                url,
+                data=data,
+                timeout=30
+            )
+
+            if response.status_code == 200 and response.json().get("code") == 0:
+                print(f"{name}：微信推送成功")
+            else:
+                print(f"{name}：微信推送失败")
+                failed.append(name)
+
+        except (requests.RequestException, ValueError):
+            print(f"{name}：推送接口异常")
+            failed.append(name)
+
+    if failed:
+        raise RuntimeError("推送失败：" + "、".join(failed))
+
+    print("三位成员的文献报告均已发送")
+
 
 
 if __name__ == "__main__":
