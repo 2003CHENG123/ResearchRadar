@@ -27,6 +27,8 @@ jobs:
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+          SERVERCHAN_KEY_A: ${{ secrets.SERVERCHAN_KEY_A }}
+          SERVERCHAN_KEY_C: ${{ secrets.SERVERCHAN_KEY_C }}
 
         run: |
           python - <<'PY'
