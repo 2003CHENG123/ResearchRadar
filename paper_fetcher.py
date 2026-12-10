@@ -16,7 +16,7 @@ import requests
 
 CONFIG = Path(__file__).resolve().parent / 'config'
 BASE = 'https://api.openalex.org'
-FIELDS = 'id,doi,title,publication_year,publication_date,primary_location,authorships,abstract_inverted_index'
+FIELDS = 'id,doi,title,publication_year,publication_date,primary_location,authorships,abstract_inverted_index,open_access,best_oa_location'
 DEFAULT_KEYWORDS = ('financial reporting', 'corporate finance', 'asset pricing',
                     'corporate governance', 'organizational management', 'supply chain management')
 TOP_N = 10
@@ -143,6 +143,12 @@ def convert_work(work, sources):
         name = author.get('display_name') or entry.get('raw_author_name')
         if name:
             authors.append({'name': name, 'authorId': short_id(author.get('id')) or None})
+    oa = work.get('open_access') or {}
+    best = work.get('best_oa_location') or {}
+    # Only expose HTTP(S) links reported as open access by OpenAlex.
+    def safe_link(value):
+        return value if isinstance(value, str) and value.startswith(('https://', 'http://')) else ''
+    is_oa = oa.get('is_oa') is True
     return {
         'paperId': pid,
         'title': work.get('title') or '',
@@ -154,6 +160,11 @@ def convert_work(work, sources):
         'externalIds': {'DOI': doi} if doi else {},
         'url': 'https://doi.org/' + doi if doi else loc.get('landing_page_url') or work.get('id'),
         'tldrText': '',
+        'isOA': is_oa,
+        'oaStatus': oa.get('oa_status') or 'unknown',
+        'pdfUrl': safe_link(best.get('pdf_url')) if is_oa else '',
+        'oaUrl': (safe_link(best.get('landing_page_url')) or safe_link(oa.get('oa_url'))) if is_oa else '',
+        'oaVersion': (best.get('version') or '') if is_oa else '',
     }
 
 
@@ -192,7 +203,7 @@ def filter_papers(papers, blacklist, seen, start_year, end_year, limit=TOP_N):
 
 
 def get_paper_recommendations():
-    """Return the same ten fields expected by paper_tracker.py."""
+    """Return the original ten fields plus five optional open-access fields."""
     today = date.today()
     start = int(os.getenv('PAPER_START_YEAR', today.year - 1))
     end = int(os.getenv('PAPER_END_YEAR', today.year))
@@ -242,9 +253,15 @@ def self_test():
            work('W3', 'S9'), work('W4', year=now.year-3), work('W5', abstract=False),
            work('W6', 'S2'), work('W7'), work('W1')]
     rows = [convert_work(w, sources) for w in raw]
-    expected = {'paperId','title','abstract','authors','venue','publicationDate','year','externalIds','url','tldrText'}
+    expected = {'paperId','title','abstract','authors','venue','publicationDate','year','externalIds','url','tldrText','isOA','oaStatus','pdfUrl','oaUrl','oaVersion'}
     assert rows[2] is None and set(rows[0]) == expected and rows[0]['abstract'] == 'We report results'
     assert rows[0]['authors'][0]['name'] == 'Test Author' and rows[0]['tldrText'] == ''
+    assert rows[0]['isOA'] is False and rows[0]['pdfUrl'] == ''
+    oa_work = dict(raw[0], open_access={'is_oa': True, 'oa_status': 'green', 'oa_url': 'https://example.org/read'}, best_oa_location={'pdf_url': 'https://example.org/test.pdf', 'landing_page_url': 'https://example.org/read', 'version': 'acceptedVersion'})
+    oa_row = convert_work(oa_work, sources)
+    assert oa_row['isOA'] and oa_row['pdfUrl'].endswith('.pdf') and oa_row['oaVersion'] == 'acceptedVersion'
+    assert convert_work(dict(oa_work, best_oa_location=None), sources)['oaUrl'] == 'https://example.org/read'
+    assert convert_work(dict(oa_work, open_access={'is_oa':False}), sources)['pdfUrl'] == ''
     result = filter_papers(rows, ['Management Science'], {'W7'}, now.year-1, now.year)
     assert [p['paperId'] for p in result] == ['W1'], result
     class FakeClient:
@@ -263,7 +280,7 @@ def self_test():
         (path / 'search_keywords.txt').write_text('financial reporting\n', encoding='utf-8')
         with patch(__name__ + '.CONFIG', path), patch(__name__ + '.OpenAlexClient', FakeClient), patch.dict(os.environ, {'PAPER_START_YEAR':str(now.year-1),'PAPER_END_YEAR':str(now.year)}):
             assert [p['paperId'] for p in get_paper_recommendations()] == ['W1']
-    print('离线测试通过：期刊匹配、摘要还原、10字段转换、白名单、黑名单、时间筛选、历史及DOI去重、缺失摘要过滤、模拟接口流程。')
+    print('离线测试通过：期刊匹配、摘要还原、原10字段及5个开放获取字段转换、白名单、黑名单、时间筛选、历史及DOI去重、缺失摘要过滤、模拟接口流程。')
     print('注意：模拟结果不代表真实 OpenAlex API 已验证。')
 
 
@@ -277,6 +294,7 @@ if __name__ == '__main__':
     else:
         papers = get_paper_recommendations()
         for p in papers:
-            print(json.dumps({k: p[k] for k in ('paperId','title','venue','year','url')}, ensure_ascii=False))
+            print(json.dumps({k: p[k] for k in ('paperId','title','venue','year','url','isOA','oaStatus','pdfUrl','oaUrl','oaVersion')}, ensure_ascii=False))
+        print(f'开放获取文献：{sum(p["isOA"] for p in papers)}/{len(papers)}；PDF链接：{sum(bool(p["pdfUrl"]) for p in papers)}/{len(papers)}')
         if args.require_results and not papers:
             raise SystemExit('真实检索未取得可用文献，请检查期刊匹配、关键词与摘要覆盖。')
