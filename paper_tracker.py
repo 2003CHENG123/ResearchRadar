@@ -306,6 +306,14 @@ def summarize_papers_with_llm(papers):
             "---\n\n"
         )
 
+    report_content += (
+        "## 历史文献库\n\n"
+        "历次成功推送的论文将自动归档，"
+        "可查询和下载历史推荐文献。\n\n"
+        "[查看历史文献库（CSV）]"
+        "(https://github.com/2003CHENG123/ResearchRadar/blob/master/data/paper_history.csv)\n\n"
+    )
+
     return report_content
 
 
@@ -375,13 +383,23 @@ def push_to_wechat(content):
 if __name__ == "__main__":
     print("正在寻找最新推荐...")
     new_papers = fetch_papers()
+
     if new_papers:
         print(f"找到 {len(new_papers)} 篇最新论文，正在使用 LLM 总结...")
+
         report = summarize_papers_with_llm(new_papers)
+
         print("正在推送到微信...")
         push_to_wechat(report)
-        print("更新历史记录...")
+
+        # 仅在全部成员的推送接口返回成功后归档
+        print("正在保存历史文献库...")
+        save_history(new_papers)
+
+        print("正在更新历史去重记录...")
         update_history(new_papers)
+
         print("全部完成！")
+
     else:
         print("今天没有发现未读的最新相关文献。")
