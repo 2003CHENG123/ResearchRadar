@@ -2,6 +2,7 @@ import os
 import requests
 from openai import OpenAI
 from paper_fetcher import get_paper_recommendations as fetch_papers
+from paper_archive import save_history
 
 # --- 配置区 (这些将配置在 GitHub Secrets 中) ---
 S2_API_KEY = os.getenv("S2_API_KEY")
@@ -258,12 +259,49 @@ def summarize_papers_with_llm(papers):
 
         title_display = f"[{title}]({url})" if url else title
 
+        # V2.0：开放获取与全文阅读入口
+        is_oa = paper.get("isOA")
+        pdf_url = paper.get("pdfUrl") or ""
+        oa_url = paper.get("oaUrl") or ""
+        oa_version = paper.get("oaVersion") or ""
+
+        version_names = {
+            "publishedVersion": "正式发表版本",
+            "acceptedVersion": "作者接受稿",
+            "submittedVersion": "投稿版本"
+        }
+
+        version_label = version_names.get(
+            oa_version, oa_version or "版本未标明"
+        )
+
+        if is_oa is True:
+            oa_label = "开放获取"
+        elif is_oa is False:
+            oa_label = "非开放获取"
+        else:
+            oa_label = "状态未知"
+
+        if pdf_url:
+            reading_link = f"[PDF全文]({pdf_url})"
+        elif oa_url:
+            reading_link = f"[免费阅读]({oa_url})"
+        elif url:
+            reading_link = f"[原文页面]({url})（可能需要订阅）"
+        else:
+            reading_link = "暂无可用链接"
+
+        if pdf_url or oa_url:
+            reading_link += f"｜{version_label}"
+
         report_content += (
             f"## {idx + 1:02d}｜文献推荐\n\n"
             f"**英文标题：** {title_display}\n\n"
             f"**发表期刊：** {venue}\n\n"
             f"**作者：** {authors}\n\n"
             f"**发表日期：** {date}\n\n"
+            f"**开放获取状态：** {oa_label}\n\n"
+            f"**全文阅读：** {reading_link}\n\n"
             f"{summary}\n\n"
             "---\n\n"
         )
